@@ -10,9 +10,7 @@ import './LeftSider.css'
 import { ChatUiContext } from "../App";
 import {
   abbr,
-  saveJson
 } from "../Utility";
-import IndexedDb from "../IndexedDb"
 
 const splitLineColor = 'rgba(250,250,250,0.5)'
 
@@ -25,21 +23,20 @@ const LeftSider = (props) => {
   const {setCurrentChat, currentChat, messageApi} = useContext(ChatUiContext)
 
   useEffect(() => {
-    new IndexedDb('chats', 1, 'chat').open().then(db => setChatsDb(db))
-  }, [])
-
-  useEffect(() => {
-    if (chatsDb) {
-      chatsDb.getAll((event) => {
-        const result = event.target.result;
-        setData((result||[]).sort((a, b) => {
-          return b.id - a.id;
-        }))
-      }, (event) => {
-        console.error('Failed to retrieve data from IndexedDB.');
-      })
-    }
-  }, [chatsDb, refreshTimes])
+    fetch(`${import.meta.env.VITE_API_URL}/api/conversations`).then((res) => {
+      if (res.ok) {
+        res.json().then((conversations) => {
+          console.log("Chats loaded", conversations)
+          setData(conversations)
+        });
+      } else {
+        console.error(`Failed to retrieve data from server: ${res.status}`);
+        res.text().then((text) => {
+          console.error(text);
+        });
+      }
+    })
+  }, [refreshTimes])
 
   useEffect(() => {
     if (chatsDb && currentChat && !currentChat.initiatedBySide) {
@@ -52,47 +49,6 @@ const LeftSider = (props) => {
       })
     }
   }, [currentChat])
-
-  const importChats = () => {
-    if (!chatsDb) {
-      console.error(`IndexedDB is not ready yet, cannot import data.`);
-      return
-    }
-
-    const fileInput = document.getElementById('import-chat-hist-button');
-    const file = fileInput.files[0];
-
-    if (!file) {
-      console.error('No file selected.');
-      return
-    } else {
-      console.log('File selected.', file);
-    }
-
-    const reader = new FileReader();
-    reader.onload = function(event) {
-      try {
-        const fileContent = event.target.result
-        fileContent?.split('\n').map(line => {
-          if (line.trim() === '') return
-          const chat = JSON.parse(line.trim());
-          chatsDb.saveObject(chat, (event) => {
-            console.log('imported one line');
-          })
-        })
-        setRefreshTimes(t => t+1)
-        messageApi.open({
-          type: 'success',
-          content: 'Chat imported successfully.',
-        });
-      } catch (e) {
-        console.error('Failed to parse JSON file.', e);
-      } finally {
-        fileInput.value = '';
-      }
-    }
-    reader.readAsText(file)
-  }
 
   const deleteHistory = (id) => {
     if (!chatsDb) {
@@ -110,25 +66,6 @@ const LeftSider = (props) => {
       console.error('Failed to delete data from IndexedDB.')
     })
 
-  }
-
-  const exportChat = (id) => {
-    setExporting(true)
-    chatsDb.getItemByKey(id, (event) => {
-      const result = event.target.result;
-      saveJson(result, 'chats.json')
-      setExporting(false)
-    })
-
-  }
-
-  const exportChats = () => {
-    setExporting(true)
-    chatsDb.getAll((event) => {
-      const result = event.target.result;
-      saveJson(result, 'chats.json.txt')
-      setExporting(false)
-    })
   }
 
   const clearHistory = () => {
@@ -157,46 +94,23 @@ const LeftSider = (props) => {
                         icon={<PlusOutlined/>}/>
               </Tooltip>
             </span>
-            <span style={{paddingLeft: '0.5rem'}}>
-              <input id='import-chat-hist-button' type="file" hidden="true" onChange={importChats}/>
-              {}
-              <Tooltip title='Import Chats to Your History'>
-                <Button size="small" icon={<ImportOutlined/>}
-                        onClick={() => {
-                          document.getElementById('import-chat-hist-button').click()
-                        }}/>
-              </Tooltip>
-            </span>
-            <span style={{paddingLeft: '0.5rem'}}>
-              <Tooltip title='Export Your Chat History'>
-                <Button size="small" icon={<SaveOutlined />}
-                        disabled={exporting}
-                        onClick={() => {
-                          exportChats()
-                        }}/>
-              </Tooltip>
-            </span>
-            <span hidden={!exporting} style={{paddingLeft: '0.5rem'}}>
-              <Spin />
-            </span>
-
           </Divider>
         </ConfigProvider>
         <ul style={{paddingBottom: '60px', maxHeight: 'calc(100% - 50px)', overflow: 'auto'}}>
           {data?.map(item => <li className='chat-history' key={item.id}>
             <Flex>
               <div style={{width: '70%'}}>
-                <Tooltip title={item.name}>
-                  {abbr(item.name, 20)}
+                <Tooltip title={item.title}>
+                  {abbr(item.title, 20)}
                 </Tooltip>
               </div>
               <Flex style={{width: '30%'}} justify='flex-end' align="flex-end">
               <Tooltip title='Edit/View'>
                 <Button type="text" onClick={() => {setCurrentChat({ ...item, initiatedBySide: true,})}} style={{color:'white'}} shape="circle" size="small" icon={<EditOutlined />} />
               </Tooltip>
-                <Tooltip title='Export this chat'>
-                  <Button type="text" onClick={() => { exportChat(item.id) }} style={{color:'white'}} shape="circle" size="small" icon={<SaveOutlined />} />
-                </Tooltip>
+                {/*<Tooltip title='Export this chat'>*/}
+                {/*  <Button type="text" onClick={() => { exportChat(item.id) }} style={{color:'white'}} shape="circle" size="small" icon={<SaveOutlined />} />*/}
+                {/*</Tooltip>*/}
               <Tooltip title='Delete this item'>
                 <Popconfirm title='Confirm to delete?'
                             onConfirm={()=>{deleteHistory(item.id)}}
@@ -223,7 +137,7 @@ const LeftSider = (props) => {
         </>}
       </ul>
       </>}
-      
+
     </div>
   )
 

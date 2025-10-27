@@ -13,7 +13,6 @@ let regenerating = false
 let regenerateParam = {message: '', images: []}
 
 let aboutToTriggerLlmCall = false
-let aboutToTriggerLlmCallWithRag = false
 
 // eslint-disable-next-line react/prop-types
 const ChatBoard = ({collapsed, currentModel, currentRole}) => {
@@ -27,8 +26,6 @@ const ChatBoard = ({collapsed, currentModel, currentRole}) => {
   const [contentPaneHeight, setContentPaneHeight] = useState('70vh')
   const [requestId, setRequestId] = useState('')
   const [chatBoxWidth, setChatBoxWidth] = useState('90%')
-  const [useRag, setUseRag] = useState(false)
-  const [ragTopK, setRagTopK] = useState(3)
 
   const [images, setImages] = useState([])
   const [textDocs, setTextDocs] = useState([])
@@ -63,18 +60,6 @@ const ChatBoard = ({collapsed, currentModel, currentRole}) => {
       aboutToTriggerLlmCall = false
       responseHandler(null)
       triggerAiChatCompletion(chatHistory).then()
-    }
-
-    if (aboutToTriggerLlmCallWithRag && chatHistory.length > 0) {
-      console.log("about to triggerLlmCallWithRag", chatHistory)
-      aboutToTriggerLlmCallWithRag = false
-      responseHandler(null)
-      // let last = chatHistory[chatHistory.length-1]
-      // let refData = last.referenceData
-      // console.log("before calling triggerAiChatCompletionWithRag", last)
-      triggerAiChatCompletionWithRag(chatHistory).then()//.then(data => data.map(o => refData.push(o)))
-      setMessage('')
-      setImages([])
     }
 
     if (regenerating) {
@@ -165,33 +150,19 @@ const ChatBoard = ({collapsed, currentModel, currentRole}) => {
     } else {
       setGenerating(true)
       let hist;
-      if (useRag) {
-        aboutToTriggerLlmCallWithRag = true
-        hist = [...chatHistory, {
-          role: 'user',
-          content: {
-            created_at: new Date().toLocaleString(),
-            message: message?.trim(),
-            model: currentModel
-          },
-          images: images,
-          textDocs: textDocs,
-          referenceData: []
-        }]
 
-      } else {
-        aboutToTriggerLlmCall = true
-        hist = [...chatHistory, {
-          role: 'user',
-          content: {
-            created_at: new Date().toLocaleString(),
-            message: message?.trim(),
-            model: currentModel
-          },
-          images: images,
-          textDocs: textDocs
-        }]
-      }
+      aboutToTriggerLlmCall = true
+      hist = [...chatHistory, {
+        role: 'user',
+        content: {
+          created_at: new Date().toLocaleString(),
+          message: message?.trim(),
+          model: currentModel
+        },
+        images: images,
+        textDocs: textDocs
+      }]
+
       setChatHistory(hist)
       setMessage('')
       setImages([])
@@ -200,20 +171,11 @@ const ChatBoard = ({collapsed, currentModel, currentRole}) => {
   }
 
 
-  const triggerAiChatCompletion = async (hist, withRag=false) => {
+  const triggerAiChatCompletion = async (hist) => {
     console.log("====** calling triggerAiChatCompletion")
     let request
     if (hist.length > 0) {
       let requestMessages = []
-      if (!withRag) {
-        let prompt = UserRoles.filter(o => o.name === currentRole && o.withRag === false)[0].prompt
-        if (prompt) {
-          requestMessages.push({
-            role: "system",
-            content: prompt
-          })
-        }
-      }
 
       hist.map(o => {
         let msg = {
@@ -254,118 +216,18 @@ const ChatBoard = ({collapsed, currentModel, currentRole}) => {
   }
 
   const apiRequestConvert = (data) => {
-    let request = {model: data.model, stream: data.stream, messages: [], ...llmOption}
-    for (let i in data.messages) {
-      let msg = data.messages[i]
-      let newMsg = {role: msg.role}
-      if (msg.images?.length > 0) {
-        newMsg.content = []
-        let textContent = msg.content
-        newMsg.content.push({type: 'text', text: textContent})
-        for (let j in msg.images) {
-          let img = msg.images[j]
-          newMsg.content.push({type: 'image_url', image_url: {url: img}})
-        }
-      } else {
-        newMsg.content = msg.content
-      }
-      request.messages.push(newMsg)
-    }
-    return {
-      request: request,
-      options: {
-        useRag: useRag,
-        ragTopK: ragTopK,
-        includeHistoryCount: includeChatHistory,
-      }
-    }
-  }
-
-  const findByEmbeddings = async (resp) => {
-    let payload;
-    if (typeof resp === 'string') {
-      payload = resp
-    } else {
-      payload = await resp.text()
-    }
-    return fetch(`${import.meta.env.VITE_API_URL}/api/find-embeddings/${ragTopK}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: payload
-    })
-  }
-  const triggerAiChatCompletionWithRag = async (hist) => {
-    console.log("====** calling triggerAiChatCompletionWithRag")
-    let last = hist[chatHistory.length-1]
-    let message = last.content?.message
-    // let refData = last.referenceData
-
-    messageApi.open({
-      type: 'warning',
-      content: 'Searching relevant docs by embedding..',
-    })
-    let resp = await findByEmbeddings(message?.trim())
-    if (!resp.ok) {
-      messageApi.open({
-        type: 'error',
-        content: `Failed to find relevant docs: ${await resp.text()}`,
-      });
-      return null
+    let lastMsg = data.messages.pop()
+    let req = {
+      conversationId: '1234556',
+      model: data.model,
+      prompt: lastMsg.content
     }
 
-    let data = await resp.json()
-    console.log("Embedding Data:", data)
-
-    messageApi.open({
-      type: 'success',
-      content: 'Got documents! Thinking and answering your question..',
-    });
-    // console.log("embeddings", data)
-    if (data) {
-      let rag_prompt = UserRoles.filter(o => o.name === currentRole && o.withRag === true)[0].prompt
-      // rag_prompt += '<docs>\n'
-      // for (let i=0; i<data.length; i++){
-      //   let e = data[i]
-      //   rag_prompt += `<doc>${e.text?.trim()}</doc>\n`
-      // }
-      // rag_prompt += '</docs>'
-      console.log("rag_prompt", rag_prompt)
-      last.referenceData = data
-      let messages
-      if (rag_prompt) {
-        messages = [{
-          role: 'system',
-          content: {
-            created_at: new Date().toLocaleString(),
-            message: rag_prompt.trim(),
-            model: currentModel
-          }
-        }, ...hist]
-      } else {
-        messages = [...hist]
-      }
-      responseHandler(null)
-      triggerAiChatCompletion(messages, true).then()
-      setUseRag(false)
-      return data
-    } else {
-      setChatHistory(hist => {
-        return [...hist, {
-          role: 'assistant',
-          content: {
-            created_at: new Date().toLocaleString(),
-            message: 'Sorry, I am not able to find the answer to your question',
-            model: currentModel
-          },
-          images: []
-        }]
-      })
-      setMessage('')
-      setImages([])
-      return null
+    if (lastMsg.images) {
+      req.mediaDataUrls = lastMsg.images
     }
+
+    return req
   }
 
   const cancelRequest = () => {
@@ -391,7 +253,7 @@ const ChatBoard = ({collapsed, currentModel, currentRole}) => {
     let text = evt?.data || evt
 
     if (!text) return
-    if ("DONE" === text) {
+    if ("[DONE]" === text || "DONE" === text) {
       console.log("done as: ", generatingTextCache)
       setChatHistory(old => {
         return [...old, {
@@ -424,8 +286,10 @@ const ChatBoard = ({collapsed, currentModel, currentRole}) => {
     // console.log("got data", data)
     setGenerating(true)
 
-    if (data?.id) {
-      setRequestId(data.id)
+    let requestId = evt?.id || data?.id
+
+    if (requestId) {
+      setRequestId(requestId)
     }
 
     if (data?.choices?.length > 0) {
@@ -482,7 +346,6 @@ const ChatBoard = ({collapsed, currentModel, currentRole}) => {
               message={message} setMessage={setMessage}
               images={images} setImages={setImages}
               includeChatHistory={includeChatHistory} setIncludeChatHistory={setIncludeChatHistory}
-              useRag={useRag} setUseRag={setUseRag} ragTopK={ragTopK} setRagTopK={setRagTopK}
               textDocs={textDocs} setTextDocs={setTextDocs}
               submitMessage={submitMessage}
               width={chatBoxWidth}

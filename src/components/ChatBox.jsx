@@ -25,7 +25,6 @@ import {uploadImage, UploadImage} from "./UploadImage.jsx";
 const ChatBox = ({message, setMessage,
                   images, setImages,
                   includeChatHistory, setIncludeChatHistory,
-                  useRag, setUseRag, ragTopK, setRagTopK,
                   textDocs, setTextDocs,
                   submitMessage, width='80%', generating, cancelRequest, setSizeChanged}) => {
   const [height, setHeight] = useState(2)
@@ -169,20 +168,6 @@ const ChatBox = ({message, setMessage,
                       { value: 30, label: <span>Last 30</span>},
                       { value: 60, label: <span>Last 60</span>}
                     ]}/>
-          </Tooltip>
-        </div>
-        <div>
-          <Tooltip title={'Include Knowledge with RAG'}>
-            <Switch checkedChildren="Knowledge" autoFocus={false} style={{marginBottom: '0.2rem'}}
-                    checked={useRag} onChange={setUseRag}
-                    unCheckedChildren="Knowlege"/>
-            {useRag && <Tooltip title={'Top K Similarity Documents'}>
-              <span style={{marginLeft:'0.2rem'}}>
-                Top
-                <Input size='small' value={ragTopK} onChange={(e)=>{setRagTopK(e.target.value)}}
-                       style={{width:'2rem', height:'1.5rem', marginLeft:'0.2rem'}}/>
-              </span>
-            </Tooltip>}
           </Tooltip>
         </div>
         <div>

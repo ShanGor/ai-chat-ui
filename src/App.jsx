@@ -88,11 +88,11 @@ function App() {
     })
 
     useEffect(() => {
-        fetch(`${import.meta.env.VITE_API_URL}/api/tags`)
+        fetch(`${import.meta.env.VITE_API_URL}/api/models`)
             .then((res) => res.json())
             .then((data) => {
                 console.log("Models loaded", data)
-                setModels(data.models);
+                setModels(data.filter(o => o.type === 'llm'));
             });
 
         if (localStorage.getItem('userRole')) {
